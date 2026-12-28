@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import qrcode
+from PIL import Image, ImageDraw, ImageFont
 from flask import (
     Flask,
     abort,
@@ -174,12 +175,160 @@ def redirect_short_url(code: str):
     return redirect(target_url, code=302)
 
 
+def _load_font(candidates: list[str], size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """Charge la première police disponible sur le système (Windows, macOS, Linux)."""
+    for font_path in candidates:
+        if os.path.exists(font_path):
+            try:
+                return ImageFont.truetype(font_path, size)
+            except OSError:
+                continue
+    return ImageFont.load_default()
+
+
+def _truncate_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int) -> str:
+    """Tronque un texte proprement avec '…' s'il dépasse la largeur maximale."""
+    if draw.textlength(text, font=font) <= max_width:
+        return text
+    trimmed = text
+    while trimmed and draw.textlength(trimmed + "…", font=font) > max_width:
+        trimmed = trimmed[:-1]
+    return (trimmed + "…") if trimmed else text
+
+
+def build_qr_card_image(
+    qr_img: Image.Image,
+    code: str,
+    short_url: str,
+    original_url: str,
+) -> Image.Image:
+    """Compose une carte PNG élégante 'Billet d'Accès' autour du QR code."""
+    width, height = 900, 1240
+    ivory = "#FAF8F4"
+    velvet = "#0E0D0C"
+    velvet_border = "#2B2620"
+    brass = "#D6BE93"
+    brass_line = "#4D4334"
+    brass_frame = "#8B7654"
+    stone = "#B4ACA0"
+    muted = "#9C9488"
+
+    serif_fonts = [
+        "C:/Windows/Fonts/georgiab.ttf",
+        "C:/Windows/Fonts/georgia.ttf",
+        "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
+        "/System/Library/Fonts/Supplemental/Georgia.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",
+    ]
+    mono_fonts = [
+        "C:/Windows/Fonts/consolab.ttf",
+        "C:/Windows/Fonts/consola.ttf",
+        "/System/Library/Fonts/Menlo.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf",
+    ]
+    sans_fonts = [
+        "C:/Windows/Fonts/segoeui.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    ]
+
+    font_brand = _load_font(serif_fonts, 60)
+    font_proto = _load_font(mono_fonts, 18)
+    font_label = _load_font(sans_fonts, 19)
+    font_code = _load_font(mono_fonts, 48)
+    font_url = _load_font(sans_fonts, 21)
+    font_footer = _load_font(sans_fonts, 17)
+
+    canvas = Image.new("RGB", (width, height), ivory)
+    draw = ImageDraw.Draw(canvas)
+
+    # Carte principale velours noir + cadre intérieur fin en or champagne
+    card_box = [48, 48, width - 48, height - 48]
+    draw.rounded_rectangle(card_box, radius=36, fill=velvet, outline=velvet_border, width=2)
+    draw.rounded_rectangle([72, 72, width - 72, height - 72], radius=24, outline=brass_line, width=2)
+
+    # En-tête éditorial : marque "Bref" et mention HTTP 302
+    draw.text((118, 108), "Bref", font=font_brand, fill=ivory)
+    proto_text = "HTTP 302"
+    proto_w = draw.textlength(proto_text, font=font_proto)
+    draw.text((width - 118 - proto_w, 134), proto_text, font=font_proto, fill=brass)
+
+    # Ligne de séparation fine avec losange champagne centré
+    div_y = 204
+    cx = width // 2
+    draw.line([(118, div_y), (cx - 22, div_y)], fill=brass_line, width=2)
+    draw.line([(cx + 22, div_y), (width - 118, div_y)], fill=brass_line, width=2)
+    draw.polygon([(cx, div_y - 8), (cx + 8, div_y), (cx, div_y + 8), (cx - 8, div_y)], fill=brass)
+
+    # Sous-titre au-dessus du QR code
+    eyebrow = "Carte d'accès  ·  QR code"
+    eyebrow_w = draw.textlength(eyebrow, font=font_label)
+    draw.text((cx - eyebrow_w / 2, 244), eyebrow, font=font_label, fill=stone)
+
+    # Cadre blanc du QR code centré avec fine bordure champagne
+    plate_size = 520
+    plate_x = (width - plate_size) // 2
+    plate_y = 294
+    draw.rounded_rectangle(
+        [plate_x - 3, plate_y - 3, plate_x + plate_size + 3, plate_y + plate_size + 3],
+        radius=30,
+        outline=brass_frame,
+        width=2,
+    )
+    draw.rounded_rectangle(
+        [plate_x, plate_y, plate_x + plate_size, plate_y + plate_size],
+        radius=27,
+        fill="#FFFFFF",
+    )
+
+    qr_target_size = 468
+    nearest = getattr(Image, "Resampling", Image).NEAREST
+    qr_resized = qr_img.convert("RGB").resize((qr_target_size, qr_target_size), nearest)
+    qr_pos = (plate_x + (plate_size - qr_target_size) // 2, plate_y + (plate_size - qr_target_size) // 2)
+    canvas.paste(qr_resized, qr_pos)
+
+    # Perforation en pointillés + encoches latérales façon billet
+    perf_y = 876
+    for x in range(118, width - 118, 22):
+        draw.line([(x, perf_y), (min(x + 11, width - 118), perf_y)], fill=brass_line, width=2)
+    notch_r = 16
+    draw.ellipse([48 - notch_r, perf_y - notch_r, 48 + notch_r, perf_y + notch_r], fill=ivory)
+    draw.ellipse(
+        [width - 48 - notch_r, perf_y - notch_r, width - 48 + notch_r, perf_y + notch_r],
+        fill=ivory,
+    )
+
+    # Bloc inférieur : code court, destination et consigne de scan
+    addr_label = "Adresse raccourcie"
+    addr_w = draw.textlength(addr_label, font=font_label)
+    draw.text((cx - addr_w / 2, 926), addr_label, font=font_label, fill=brass)
+
+    short_label = f"/r/{code}"
+    short_w = draw.textlength(short_label, font=font_code)
+    draw.text((cx - short_w / 2, 964), short_label, font=font_code, fill="#FFFFFF")
+
+    display_dest = original_url.replace("https://", "").replace("http://", "") or short_url
+    display_dest = _truncate_text(draw, display_dest, font_url, 640)
+    dest_w = draw.textlength(display_dest, font=font_url)
+    draw.text((cx - dest_w / 2, 1034), display_dest, font=font_url, fill=stone)
+
+    footer_text = "Scannez pour accéder au lien"
+    footer_w = draw.textlength(footer_text, font=font_footer)
+    draw.text((cx - footer_w / 2, 1096), footer_text, font=font_footer, fill=muted)
+
+    return canvas
+
+
 @app.route("/qr/<code>", methods=["GET"])
 def generate_qr_code(code: str):
-    """Génère l'image PNG du QR code pointant directement vers le lien court."""
+    """Génère le QR code PNG : simple à l'écran, ou sur carte élégante au téléchargement."""
     with closing(get_db()) as conn:
         row = conn.execute(
-            "SELECT code FROM urls WHERE code = ?",
+            "SELECT code, original_url FROM urls WHERE code = ?",
             (code,),
         ).fetchone()
         if row is None:
@@ -190,23 +339,35 @@ def generate_qr_code(code: str):
     qr = qrcode.QRCode(
         version=None,
         error_correction=qrcode.constants.ERROR_CORRECT_M,
-        box_size=10,
+        box_size=12,
         border=2,
     )
     qr.add_data(short_url)
     qr.make(fit=True)
-    img = qr.make_image(fill_color="#0E0D0C", back_color="#FFFFFF")
-
-    buffer = io.BytesIO()
-    img.save(buffer, format="PNG")
-    buffer.seek(0)
+    qr_img = qr.make_image(fill_color="#0E0D0C", back_color="#FFFFFF").get_image()
 
     download = request.args.get("download") == "1"
+    if download:
+        output_img = build_qr_card_image(
+            qr_img=qr_img,
+            code=code,
+            short_url=short_url,
+            original_url=str(row["original_url"]),
+        )
+        filename = f"bref-carte-{code}.png"
+    else:
+        output_img = qr_img
+        filename = f"qr-{code}.png"
+
+    buffer = io.BytesIO()
+    output_img.save(buffer, format="PNG")
+    buffer.seek(0)
+
     return send_file(
         buffer,
         mimetype="image/png",
         as_attachment=download,
-        download_name=f"qr-{code}.png",
+        download_name=filename,
     )
 
 
