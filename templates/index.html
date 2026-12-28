@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bref — Raccourcisseur d'URL</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=DM+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="container masthead-inner">
+        <a href="{{ url_for('index') }}" class="brand">Bref</a>
+        <div class="masthead-stats">
+          <span><strong id="total-links-count">{{ links|length }}</strong> liens</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span><strong id="total-clicks-count">{{ total_clicks }}</strong> clics</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="container page">
+      <!-- Hero éditorial centré et barre d'URL sculptée -->
+      <section class="hero">
+        <p class="kicker">Raccourcisseur d'URL et QR code</p>
+        <h1 class="headline">
+          L'art de raccourcir chaque lien en une <em>adresse courte</em>.
+        </h1>
+        <p class="subtitle">
+          Saisissez une URL longue pour générer un code unique, rediriger automatiquement vos visiteurs, compter les clics et obtenir son QR code.
+        </p>
+
+        <form id="shorten-form" class="url-bar-form" novalidate>
+          <label for="url-input" class="sr-only">URL longue à raccourcir</label>
+          <div class="url-bar">
+            <input
+              id="url-input"
+              name="url"
+              type="url"
+              placeholder="https://flask.palletsprojects.com/en/stable/"
+              autocomplete="off"
+              required
+            />
+            <button type="submit" id="submit-btn" class="btn-emerald">
+              Raccourcir
+            </button>
+          </div>
+          <p id="form-error" class="form-error" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <!-- Billet d'accès plein format : Velours noir & or champagne -->
+      <section class="pass-card" aria-label="Lien court actif et QR code">
+        <div id="pass-empty" class="pass-empty" {% if links %}hidden{% endif %}>
+          <p class="pass-empty-title">En attente d'un premier lien</p>
+          <p class="pass-empty-text">
+            Générez un lien court ci-dessus pour révéler sa carte d'accès, son compteur de clics et son QR code.
+          </p>
+        </div>
+
+        <div id="pass-content" class="pass-grid" {% if not links %}hidden{% endif %}>
+          {% set first = links[0] if links else none %}
+          <div class="pass-left">
+            <div>
+              <div class="pass-top">
+                <span class="pass-kicker">Adresse raccourcie active</span>
+                <span class="pass-proto">HTTP 302</span>
+              </div>
+              <p id="pass-short-code" class="pass-code">{{ '/r/' + first.code if first else '' }}</p>
+              <p id="pass-original-url" class="pass-original">{{ first.originalUrl if first else '' }}</p>
+            </div>
+
+            <div class="pass-actions">
+              <button type="button" id="pass-copy-btn" class="btn-ivory">Copier le lien</button>
+              <a
+                id="pass-open-btn"
+                href="{{ url_for('redirect_short_url', code=first.code) if first else '#' }}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-brass-outline"
+              >
+                Ouvrir
+              </a>
+              <a
+                id="pass-download-btn"
+                href="{{ url_for('generate_qr_code', code=first.code, download=1) if first else '#' }}"
+                class="btn-brass-link"
+              >
+                Télécharger QR
+              </a>
+            </div>
+          </div>
+
+          <div class="pass-right">
+            <div>
+              <p class="pass-metric-label">Total des clics</p>
+              <p id="pass-click-count" class="pass-metric-value">{{ first.clicks if first else 0 }}</p>
+              <p class="pass-metric-note">Redirection comptabilisée</p>
+            </div>
+
+            <div class="qr-frame">
+              <img
+                id="pass-qr-img"
+                src="{{ url_for('generate_qr_code', code=first.code) if first else '' }}"
+                alt="QR code du lien court"
+                width="142"
+                height="142"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Index éditorial sans bordure superflue -->
+      <section class="ledger-section">
+        <div class="ledger-head">
+          <h2 class="ledger-title">Index des liens</h2>
+          <p class="ledger-desc">Statistiques mises à jour à chaque redirection automatique</p>
+        </div>
+
+        <div id="table-empty" class="table-empty" {% if links %}hidden{% endif %}>
+          Aucun lien enregistré pour le moment.
+        </div>
+
+        <div class="table-wrap" {% if not links %}hidden{% endif %}>
+          <table>
+            <thead>
+              <tr>
+                <th>Lien court</th>
+                <th>Destination</th>
+                <th class="col-num">Clics</th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="links-tbody">
+              {% for link in links %}
+              <tr data-code="{{ link.code }}">
+                <td class="cell-code">
+                  <a
+                    href="{{ url_for('redirect_short_url', code=link.code) }}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="short-link"
+                  >
+                    /r/{{ link.code }}
+                  </a>
+                </td>
+                <td class="cell-url" title="{{ link.originalUrl }}">{{ link.originalUrl }}</td>
+                <td class="cell-num">{{ link.clicks }}</td>
+                <td class="cell-actions">
+                  <button type="button" class="link-action" data-copy-url="{{ link.shortUrl }}" data-code="{{ link.code }}">
+                    Copier
+                  </button>
+                  <button type="button" class="link-action link-action-emerald" data-select-code="{{ link.code }}">
+                    QR code
+                  </button>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script>
+      window.INITIAL_LINKS = {{ links | tojson }};
+    </script>
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  </body>
+</html>
