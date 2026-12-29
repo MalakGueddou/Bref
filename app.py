@@ -150,6 +150,17 @@ def shorten_url():
     return jsonify({"link": serialize_row(row)}), 201
 
 
+@app.route("/api/links/<code>", methods=["DELETE"])
+def delete_link(code: str):
+    """Supprime un lien court de la base SQLite."""
+    with closing(get_db()) as conn:
+        cursor = conn.execute("DELETE FROM urls WHERE code = ?", (code,))
+        conn.commit()
+        if cursor.rowcount == 0:
+            abort(404, description="Ce lien court n'existe pas.")
+    return jsonify({"deleted": True, "code": code})
+
+
 @app.route("/r/<code>", methods=["GET"])
 def redirect_short_url(code: str):
     """Incrémente le compteur de clics puis redirige automatiquement vers l'URL originale."""
