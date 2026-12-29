@@ -106,7 +106,7 @@
             <div class="qr-frame">
               <img
                 id="pass-qr-img"
-                src="{{ url_for('generate_qr_code', code=first.code) if first else '' }}"
+                {% if first %}src="{{ url_for('generate_qr_code', code=first.code) }}"{% endif %}
                 alt="QR code du lien court"
                 width="142"
                 height="142"
@@ -158,6 +158,21 @@
                   </button>
                   <button type="button" class="link-action link-action-emerald" data-select-code="{{ link.code }}">
                     QR code
+                  </button>
+                  <button
+                    type="button"
+                    class="link-action-delete"
+                    data-delete-code="{{ link.code }}"
+                    aria-label="Supprimer /r/{{ link.code }}"
+                    title="Supprimer"
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                      <path d="M10 11v6"></path>
+                      <path d="M14 11v6"></path>
+                      <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                    </svg>
                   </button>
                 </td>
               </tr>
