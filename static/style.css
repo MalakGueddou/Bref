@@ -32,6 +32,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -470,7 +474,7 @@ th {
 
 th:first-child,
 td:first-child {
-  padding-left: 0;
+  padding-left: 12px;
 }
 
 th:last-child,
@@ -485,7 +489,8 @@ td {
 }
 
 tbody tr {
-  transition: background-color 140ms ease;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+  cursor: pointer;
 }
 
 tbody tr:hover {
@@ -493,7 +498,8 @@ tbody tr:hover {
 }
 
 tbody tr.is-active {
-  background: rgba(242, 237, 227, 0.72);
+  background: rgba(242, 237, 227, 0.85);
+  box-shadow: inset 3px 0 0 var(--emerald);
 }
 
 .short-link {
@@ -533,19 +539,20 @@ tbody tr.is-active {
 .cell-actions {
   text-align: right;
   white-space: nowrap;
-  width: 170px;
+  width: 210px;
 }
 
 .link-action {
   background: none;
   border: none;
   padding: 4px 0;
-  margin-left: 18px;
+  margin-left: 16px;
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 500;
   color: #44403c;
   cursor: pointer;
+  vertical-align: middle;
   text-underline-offset: 4px;
 }
 
@@ -560,6 +567,33 @@ tbody tr.is-active {
 
 .link-action-emerald:hover {
   color: var(--emerald-hover);
+}
+
+.link-action-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin-left: 12px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #78716c;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.link-action-delete:hover {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.link-action-delete:focus-visible {
+  outline: 2px solid #991b1b;
+  outline-offset: 1px;
 }
 
 .table-empty {
