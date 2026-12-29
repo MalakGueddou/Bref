@@ -70,6 +70,10 @@
       state.selectedCode = null;
       passEmpty.hidden = false;
       passContent.hidden = true;
+      passQrImg.removeAttribute("src");
+      passShortCode.textContent = "";
+      passOriginalUrl.textContent = "";
+      passClickCount.textContent = "0";
       return;
     }
 
@@ -84,6 +88,71 @@
     passQrImg.alt = "QR code pour /r/" + link.code;
     passOpenBtn.href = "/r/" + encodeURIComponent(link.code);
     passDownloadBtn.href = "/qr/" + encodeURIComponent(link.code) + "?download=1";
+  }
+
+  function createTrashIcon() {
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "15");
+    svg.setAttribute("height", "15");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.8");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+
+    const polyline = document.createElementNS(svgNS, "polyline");
+    polyline.setAttribute("points", "3 6 5 6 21 6");
+    svg.appendChild(polyline);
+
+    const paths = [
+      "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6",
+      "M10 11v6",
+      "M14 11v6",
+      "M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2",
+    ];
+    for (const d of paths) {
+      const path = document.createElementNS(svgNS, "path");
+      path.setAttribute("d", d);
+      svg.appendChild(path);
+    }
+    return svg;
+  }
+
+  function selectLink(link) {
+    renderActivePass(link);
+    renderTable();
+    const passCard = document.querySelector(".pass-card");
+    if (passCard && passCard.getBoundingClientRect().top < 0) {
+      passCard.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+
+  async function deleteLink(code) {
+    try {
+      const response = await fetch("/api/links/" + encodeURIComponent(code), {
+        method: "DELETE",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        showToast(data.error || "Impossible de supprimer ce lien.");
+        return;
+      }
+
+      state.links = state.links.filter((item) => item.code !== code);
+      const nextActive =
+        state.selectedCode === code
+          ? state.links[0] || null
+          : state.links.find((item) => item.code === state.selectedCode) || state.links[0] || null;
+      updateSummaryCounts();
+      renderActivePass(nextActive);
+      renderTable();
+      showToast("Lien /r/" + code + " supprimé");
+    } catch {
+      showToast("Erreur lors de la suppression du lien.");
+    }
   }
 
   function renderTable() {
@@ -104,6 +173,7 @@
       if (link.code === state.selectedCode) {
         tr.classList.add("is-active");
       }
+      tr.addEventListener("click", () => selectLink(link));
 
       const tdCode = document.createElement("td");
       tdCode.className = "cell-code";
@@ -113,7 +183,10 @@
       anchor.rel = "noopener noreferrer";
       anchor.className = "short-link";
       anchor.textContent = "/r/" + link.code;
-      anchor.addEventListener("click", () => {
+      anchor.addEventListener("click", (event) => {
+        event.stopPropagation();
+        renderActivePass(link);
+        renderTable();
         window.setTimeout(refreshLinks, 600);
       });
       tdCode.appendChild(anchor);
@@ -134,7 +207,8 @@
       copyBtn.type = "button";
       copyBtn.className = "link-action";
       copyBtn.textContent = "Copier";
-      copyBtn.addEventListener("click", () => {
+      copyBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
         copyText(link.shortUrl, "Lien /r/" + link.code + " copié");
       });
 
@@ -142,14 +216,25 @@
       qrBtn.type = "button";
       qrBtn.className = "link-action link-action-emerald";
       qrBtn.textContent = "QR code";
-      qrBtn.addEventListener("click", () => {
-        renderActivePass(link);
-        renderTable();
-        window.scrollTo({ top: 180, behavior: "smooth" });
+      qrBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        selectLink(link);
+      });
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "link-action-delete";
+      deleteBtn.setAttribute("aria-label", "Supprimer /r/" + link.code);
+      deleteBtn.title = "Supprimer";
+      deleteBtn.appendChild(createTrashIcon());
+      deleteBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        deleteLink(link.code);
       });
 
       tdActions.appendChild(copyBtn);
       tdActions.appendChild(qrBtn);
+      tdActions.appendChild(deleteBtn);
 
       tr.appendChild(tdCode);
       tr.appendChild(tdUrl);
@@ -230,5 +315,7 @@
   if (state.links.length > 0) {
     renderActivePass(state.links[0]);
     renderTable();
+  } else {
+    renderActivePass(null);
   }
 })();
