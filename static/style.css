@@ -150,13 +150,13 @@ body {
 
 /* Sculpted URL Bar */
 .url-bar-form {
-  max-width: 672px;
+  max-width: 760px;
   margin: 36px auto 0;
 }
 
 .url-bar {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 8px;
   padding: 8px;
   background: var(--surface);
@@ -173,7 +173,7 @@ body {
     0 18px 42px -22px rgba(14, 13, 12, 0.16);
 }
 
-.url-bar input {
+.url-bar > input {
   flex: 1;
   min-width: 0;
   height: 48px;
@@ -186,8 +186,47 @@ body {
   outline: none;
 }
 
-.url-bar input::placeholder {
+.url-bar > input::placeholder {
   color: #9c9488;
+}
+
+.url-bar-divider {
+  width: 1px;
+  height: 26px;
+  background: var(--rule-strong);
+  flex-shrink: 0;
+}
+
+.alias-inline {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 12px;
+  flex-shrink: 0;
+}
+
+.alias-prefix {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--emerald);
+  margin-right: 2px;
+  user-select: none;
+}
+
+.alias-inline input {
+  width: 136px;
+  border: none;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink);
+  outline: none;
+}
+
+.alias-inline input::placeholder {
+  color: #a39b8f;
+  font-family: var(--font-sans);
 }
 
 .btn-emerald {
@@ -382,7 +421,13 @@ body {
 .pass-metric-note {
   margin: 12px 0 0;
   font-size: 12px;
+  line-height: 1.5;
   color: #9c9488;
+}
+
+.pass-last-click-date {
+  color: #cfc6b6;
+  white-space: nowrap;
 }
 
 .qr-frame {
@@ -422,6 +467,31 @@ body {
   font-size: 13px;
   color: #9c9488;
   line-height: 1.55;
+}
+
+.col-visit-num,
+.cell-visit-num {
+  width: 72px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #78716c;
+}
+
+.cell-visit-date {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.cell-visit-time {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--stone);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-table tbody tr {
+  cursor: default;
 }
 
 /* Archival Hairline Ledger */
@@ -679,6 +749,21 @@ tbody tr.is-active {
 
   .url-bar {
     flex-direction: column;
+    align-items: stretch;
+  }
+
+  .url-bar-divider {
+    width: 100%;
+    height: 1px;
+  }
+
+  .alias-inline {
+    padding: 0 16px;
+    height: 40px;
+  }
+
+  .alias-inline input {
+    width: 100%;
   }
 
   .pass-left,
