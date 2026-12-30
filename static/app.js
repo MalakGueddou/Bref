@@ -174,6 +174,7 @@
       return;
     }
 
+    const isSameCode = state.selectedCode === link.code;
     state.selectedCode = link.code;
     passEmpty.hidden = true;
     passContent.hidden = false;
@@ -181,8 +182,10 @@
     passShortCode.textContent = "/r/" + link.code;
     passOriginalUrl.textContent = link.originalUrl.replace(/^https?:\/\//, "");
     passOriginalUrl.title = link.originalUrl;
-    passQrImg.src = "/qr/" + encodeURIComponent(link.code);
-    passQrImg.alt = "QR code pour /r/" + link.code;
+    if (!isSameCode || !passQrImg.getAttribute("src")) {
+      passQrImg.src = "/qr/" + encodeURIComponent(link.code);
+      passQrImg.alt = "QR code pour /r/" + link.code;
+    }
     passOpenBtn.href = "/r/" + encodeURIComponent(link.code);
     passDownloadBtn.href = "/qr/" + encodeURIComponent(link.code) + "?download=1";
     loadHistory(link.code);
@@ -342,12 +345,25 @@
     }
   }
 
+  let isRefreshing = false;
+
+  function linksSignature(list) {
+    return list.map((item) => item.code + ":" + item.clicks).join("|");
+  }
+
   async function refreshLinks() {
+    if (isRefreshing) return;
+    isRefreshing = true;
     try {
-      const response = await fetch("/api/links");
+      const response = await fetch("/api/links", { cache: "no-store" });
       if (!response.ok) return;
       const data = await response.json();
-      state.links = Array.isArray(data.links) ? data.links : [];
+      const nextLinks = Array.isArray(data.links) ? data.links : [];
+      if (linksSignature(nextLinks) === linksSignature(state.links)) {
+        return;
+      }
+
+      state.links = nextLinks;
       updateSummaryCounts();
       renderTable();
 
@@ -356,6 +372,8 @@
       renderActivePass(active);
     } catch {
       // Ignorer les erreurs réseau temporaires lors du rafraîchissement
+    } finally {
+      isRefreshing = false;
     }
   }
 
@@ -418,4 +436,17 @@
   } else {
     renderActivePass(null);
   }
+
+  // Actualisation automatique discrète toutes les 5 s quand l'onglet est visible
+  window.setInterval(() => {
+    if (!document.hidden) {
+      refreshLinks();
+    }
+  }, 5000);
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      refreshLinks();
+    }
+  });
 })();
