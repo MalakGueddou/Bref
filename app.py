@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import secrets
 import sqlite3
 import string
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -30,6 +32,37 @@ DB_PATH = BASE_DIR / "database.db"
 CODE_ALPHABET = string.ascii_letters + string.digits
 CODE_LENGTH = 6
 MAX_URL_LENGTH = 2048
+ALIAS_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{3,32}$")
+RESERVED_ALIASES = {"api", "r", "qr", "static", "admin", "index", "health", "favicon.ico", "robots.txt"}
+
+KNOWN_SITES = {
+    "youtube.com": "YouTube",
+    "youtu.be": "YouTube",
+    "github.com": "GitHub",
+    "linkedin.com": "LinkedIn",
+    "instagram.com": "Instagram",
+    "facebook.com": "Facebook",
+    "x.com": "X",
+    "twitter.com": "Twitter",
+    "tiktok.com": "TikTok",
+    "google.com": "Google",
+    "google.fr": "Google",
+    "docs.google.com": "Google Docs",
+    "drive.google.com": "Google Drive",
+    "forms.gle": "Google Forms",
+    "maps.app.goo.gl": "Google Maps",
+    "python.org": "Python",
+    "flask.palletsprojects.com": "Flask",
+    "sqlite.org": "SQLite",
+    "pypi.org": "PyPI",
+    "developer.mozilla.org": "MDN",
+    "wikipedia.org": "Wikipedia",
+    "amazon.fr": "Amazon",
+    "amazon.com": "Amazon",
+    "canva.com": "Canva",
+    "figma.com": "Figma",
+    "notion.so": "Notion",
+}
 
 app = Flask(__name__)
 
@@ -38,11 +71,12 @@ def get_db() -> sqlite3.Connection:
     """Ouvre une connexion SQLite avec accès aux colonnes par nom."""
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 
 def init_db() -> None:
-    """Crée la table SQLite si elle n'existe pas encore."""
+    """Crée les tables SQLite (liens et historique des clics) sans perdre les données existantes."""
     with closing(get_db()) as conn:
         conn.execute(
             """
@@ -51,10 +85,27 @@ def init_db() -> None:
                 code TEXT NOT NULL UNIQUE,
                 original_url TEXT NOT NULL,
                 clicks INTEGER NOT NULL DEFAULT 0,
+                is_custom INTEGER NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
+        # Migration douce pour les bases déjà créées (ex. PythonAnywhere)
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(urls)").fetchall()}
+        if "is_custom" not in columns:
+            conn.execute("ALTER TABLE urls ADD COLUMN is_custom INTEGER NOT NULL DEFAULT 0")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS click_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url_id INTEGER NOT NULL,
+                clicked_at TEXT NOT NULL,
+                FOREIGN KEY (url_id) REFERENCES urls(id) ON DELETE CASCADE
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_click_events_url_id ON click_events(url_id)")
         conn.commit()
 
 
@@ -78,12 +129,42 @@ def validate_url(raw_url: str) -> tuple[bool, str, str | None]:
     return True, cleaned, None
 
 
+def validate_alias(raw_alias: str) -> tuple[bool, str, str | None]:
+    """Valide un alias personnalisé optionnel (3 à 32 caractères alphanumériques, - ou _)."""
+    cleaned = (raw_alias or "").strip()
+    if not cleaned:
+        return True, "", None
+    if len(cleaned) < 3 or len(cleaned) > 32:
+        return False, "", "L'alias doit contenir entre 3 et 32 caractères."
+    if not ALIAS_PATTERN.match(cleaned):
+        return False, "", "L'alias accepte uniquement lettres, chiffres, tirets (-) et underscores (_)."
+    if cleaned.lower() in RESERVED_ALIASES:
+        return False, "", f"L'alias « {cleaned} » est réservé par l'application."
+    return True, cleaned, None
+
+
+def extract_site_name(original_url: str) -> str:
+    """Extrait un nom de site lisible depuis l'URL d'origine."""
+    parsed = urlparse(original_url)
+    host = (parsed.hostname or "").lower().removeprefix("www.")
+    if not host:
+        return ""
+    if host in KNOWN_SITES:
+        return KNOWN_SITES[host]
+    for domain, label in KNOWN_SITES.items():
+        if host.endswith("." + domain):
+            return label
+    parts = host.split(".")
+    base = parts[-2] if len(parts) >= 2 and parts[-2] not in ("co", "com", "org", "net", "gouv") else parts[0]
+    return base.replace("-", " ").replace("_", " ").capitalize()
+
+
 def generate_unique_code(conn: sqlite3.Connection, length: int = CODE_LENGTH) -> str:
     """Génère un code court unique absent de la base SQLite."""
     for _ in range(20):
         candidate = "".join(secrets.choice(CODE_ALPHABET) for _ in range(length))
         exists = conn.execute(
-            "SELECT 1 FROM urls WHERE code = ? LIMIT 1", (candidate,)
+            "SELECT 1 FROM urls WHERE LOWER(code) = LOWER(?) LIMIT 1", (candidate,)
         ).fetchone()
         if exists is None:
             return candidate
@@ -93,10 +174,14 @@ def generate_unique_code(conn: sqlite3.Connection, length: int = CODE_LENGTH) ->
 def serialize_row(row: sqlite3.Row) -> dict[str, object]:
     """Convertit une ligne SQLite en dictionnaire JSON."""
     code = str(row["code"])
+    original_url = str(row["original_url"])
+    is_custom = bool(row["is_custom"]) if "is_custom" in row.keys() else False
     return {
         "id": int(row["id"]),
         "code": code,
-        "originalUrl": str(row["original_url"]),
+        "originalUrl": original_url,
+        "siteName": extract_site_name(original_url),
+        "isCustom": is_custom,
         "shortUrl": url_for("redirect_short_url", code=code, _external=True),
         "clicks": int(row["clicks"]),
         "createdAt": str(row["created_at"]),
@@ -105,10 +190,10 @@ def serialize_row(row: sqlite3.Row) -> dict[str, object]:
 
 @app.route("/", methods=["GET"])
 def index():
-    """Page principale : formulaire, lien actif avec QR code et tableau des clics."""
+    """Page principale : formulaire, lien actif avec QR code, historique et tableau des clics."""
     with closing(get_db()) as conn:
         rows = conn.execute(
-            "SELECT id, code, original_url, clicks, created_at FROM urls ORDER BY id DESC"
+            "SELECT id, code, original_url, clicks, is_custom, created_at FROM urls ORDER BY id DESC"
         ).fetchall()
     links = [serialize_row(row) for row in rows]
     total_clicks = sum(int(link["clicks"]) for link in links)
@@ -120,7 +205,7 @@ def list_links():
     """Retourne tous les liens raccourcis et leur nombre de clics."""
     with closing(get_db()) as conn:
         rows = conn.execute(
-            "SELECT id, code, original_url, clicks, created_at FROM urls ORDER BY id DESC"
+            "SELECT id, code, original_url, clicks, is_custom, created_at FROM urls ORDER BY id DESC"
         ).fetchall()
     links = [serialize_row(row) for row in rows]
     return jsonify({"links": links})
@@ -128,31 +213,96 @@ def list_links():
 
 @app.route("/api/shorten", methods=["POST"])
 def shorten_url():
-    """Crée un lien court unique dans SQLite à partir d'une URL longue."""
+    """Crée un lien court unique (aléatoire ou alias personnalisé) dans SQLite."""
     payload = request.get_json(silent=True) or {}
     raw_url = str(payload.get("url", ""))
+    raw_alias = str(payload.get("alias", ""))
+
     is_valid, normalized_url, error = validate_url(raw_url)
     if not is_valid:
         return jsonify({"error": error}), 422
 
+    alias_ok, custom_alias, alias_error = validate_alias(raw_alias)
+    if not alias_ok:
+        return jsonify({"error": alias_error}), 422
+
     with closing(get_db()) as conn:
-        code = generate_unique_code(conn)
+        if custom_alias:
+            exists = conn.execute(
+                "SELECT 1 FROM urls WHERE LOWER(code) = LOWER(?) LIMIT 1",
+                (custom_alias,),
+            ).fetchone()
+            if exists is not None:
+                return jsonify({"error": f"L'alias « {custom_alias} » est déjà utilisé. Choisissez-en un autre."}), 409
+            code = custom_alias
+            is_custom = 1
+        else:
+            code = generate_unique_code(conn)
+            is_custom = 0
+
         cursor = conn.execute(
-            "INSERT INTO urls (code, original_url, clicks) VALUES (?, ?, 0)",
-            (code, normalized_url),
+            "INSERT INTO urls (code, original_url, clicks, is_custom) VALUES (?, ?, 0, ?)",
+            (code, normalized_url, is_custom),
         )
         conn.commit()
         row = conn.execute(
-            "SELECT id, code, original_url, clicks, created_at FROM urls WHERE id = ?",
+            "SELECT id, code, original_url, clicks, is_custom, created_at FROM urls WHERE id = ?",
             (cursor.lastrowid,),
         ).fetchone()
 
     return jsonify({"link": serialize_row(row)}), 201
 
 
+@app.route("/api/links/<code>/history", methods=["GET"])
+def get_link_history(code: str):
+    """Retourne l'historique des clics (7 derniers jours et dernières visites) pour un lien."""
+    with closing(get_db()) as conn:
+        url_row = conn.execute(
+            "SELECT id, code, original_url, clicks, is_custom, created_at FROM urls WHERE code = ?",
+            (code,),
+        ).fetchone()
+        if url_row is None:
+            abort(404, description="Ce lien court n'existe pas.")
+
+        events = conn.execute(
+            "SELECT clicked_at FROM click_events WHERE url_id = ? ORDER BY clicked_at DESC LIMIT 200",
+            (url_row["id"],),
+        ).fetchall()
+
+    today = datetime.now(timezone.utc).date()
+    day_buckets: dict[str, int] = {}
+    for offset in range(6, -1, -1):
+        d = today - timedelta(days=offset)
+        day_buckets[d.isoformat()] = 0
+
+    for ev in events:
+        key = str(ev["clicked_at"])[:10]
+        if key in day_buckets:
+            day_buckets[key] += 1
+
+    french_months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+    daily = []
+    for date_key, count in day_buckets.items():
+        d_obj = datetime.strptime(date_key, "%Y-%m-%d")
+        daily.append({
+            "date": date_key,
+            "label": f"{d_obj.day:02d} {french_months[d_obj.month - 1]}",
+            "total": count,
+        })
+
+    recent = [{"clickedAt": str(ev["clicked_at"])} for ev in events[:8]]
+    last_clicked_at = recent[0]["clickedAt"] if recent else None
+    return jsonify({
+        "code": code,
+        "daily": daily,
+        "recent": recent,
+        "lastClickedAt": last_clicked_at,
+    })
+
+
 @app.route("/api/links/<code>", methods=["DELETE"])
 def delete_link(code: str):
-    """Supprime un lien court de la base SQLite."""
+    """Supprime un lien court (et son historique grâce à ON DELETE CASCADE) de SQLite."""
     with closing(get_db()) as conn:
         cursor = conn.execute("DELETE FROM urls WHERE code = ?", (code,))
         conn.commit()
@@ -163,7 +313,7 @@ def delete_link(code: str):
 
 @app.route("/r/<code>", methods=["GET"])
 def redirect_short_url(code: str):
-    """Incrémente le compteur de clics puis redirige automatiquement vers l'URL originale."""
+    """Incrémente le compteur, enregistre la visite dans l'historique puis redirige (HTTP 302)."""
     with closing(get_db()) as conn:
         row = conn.execute(
             "SELECT id, original_url FROM urls WHERE code = ?",
@@ -177,9 +327,14 @@ def redirect_short_url(code: str):
         if parsed.scheme.lower() not in ("http", "https"):
             abort(400, description="URL de destination invalide.")
 
+        now_iso = datetime.now(timezone.utc).isoformat()
         conn.execute(
             "UPDATE urls SET clicks = clicks + 1 WHERE id = ?",
             (row["id"],),
+        )
+        conn.execute(
+            "INSERT INTO click_events (url_id, clicked_at) VALUES (?, ?)",
+            (row["id"], now_iso),
         )
         conn.commit()
 
@@ -212,6 +367,7 @@ def build_qr_card_image(
     code: str,
     short_url: str,
     original_url: str,
+    code_is_custom: bool = False,
 ) -> Image.Image:
     """Compose une carte PNG élégante 'Billet d'Accès' autour du QR code."""
     width, height = 900, 1240
@@ -313,8 +469,14 @@ def build_qr_card_image(
         fill=ivory,
     )
 
-    # Bloc inférieur : code court, destination et consigne de scan
-    addr_label = "Adresse raccourcie"
+    # Bloc inférieur : nom du site (ou alias choisi), code court, destination et consigne
+    site_name = extract_site_name(original_url)
+    is_custom_alias = code_is_custom
+    if is_custom_alias:
+        addr_label = code
+    else:
+        addr_label = site_name or "Adresse raccourcie"
+    addr_label = _truncate_text(draw, addr_label, font_label, 640)
     addr_w = draw.textlength(addr_label, font=font_label)
     draw.text((cx - addr_w / 2, 926), addr_label, font=font_label, fill=brass)
 
@@ -322,7 +484,8 @@ def build_qr_card_image(
     short_w = draw.textlength(short_label, font=font_code)
     draw.text((cx - short_w / 2, 964), short_label, font=font_code, fill="#FFFFFF")
 
-    display_dest = original_url.replace("https://", "").replace("http://", "") or short_url
+    raw_dest = original_url.replace("https://", "").replace("http://", "") or short_url
+    display_dest = f"{site_name}  ·  {raw_dest}" if (is_custom_alias and site_name) else raw_dest
     display_dest = _truncate_text(draw, display_dest, font_url, 640)
     dest_w = draw.textlength(display_dest, font=font_url)
     draw.text((cx - dest_w / 2, 1034), display_dest, font=font_url, fill=stone)
@@ -339,7 +502,7 @@ def generate_qr_code(code: str):
     """Génère le QR code PNG : simple à l'écran, ou sur carte élégante au téléchargement."""
     with closing(get_db()) as conn:
         row = conn.execute(
-            "SELECT code, original_url FROM urls WHERE code = ?",
+            "SELECT code, original_url, is_custom FROM urls WHERE code = ?",
             (code,),
         ).fetchone()
         if row is None:
@@ -364,6 +527,7 @@ def generate_qr_code(code: str):
             code=code,
             short_url=short_url,
             original_url=str(row["original_url"]),
+            code_is_custom=bool(row["is_custom"]),
         )
         filename = f"bref-carte-{code}.png"
     else:
