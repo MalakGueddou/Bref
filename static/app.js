@@ -6,18 +6,26 @@
 
   const form = document.getElementById("shorten-form");
   const urlInput = document.getElementById("url-input");
+  const aliasInput = document.getElementById("alias-input");
   const submitBtn = document.getElementById("submit-btn");
   const formError = document.getElementById("form-error");
 
   const passEmpty = document.getElementById("pass-empty");
   const passContent = document.getElementById("pass-content");
   const passClickCount = document.getElementById("pass-click-count");
+  const passLastClick = document.getElementById("pass-last-click");
   const passQrImg = document.getElementById("pass-qr-img");
   const passShortCode = document.getElementById("pass-short-code");
   const passOriginalUrl = document.getElementById("pass-original-url");
   const passCopyBtn = document.getElementById("pass-copy-btn");
   const passOpenBtn = document.getElementById("pass-open-btn");
   const passDownloadBtn = document.getElementById("pass-download-btn");
+
+  const historySection = document.getElementById("history-section");
+  const historySubtitle = document.getElementById("history-subtitle");
+  const historyEmpty = document.getElementById("history-empty");
+  const historyTableWrap = document.getElementById("history-table-wrap");
+  const historyTbody = document.getElementById("history-tbody");
 
   const totalLinksEl = document.getElementById("total-links-count");
   const totalClicksEl = document.getElementById("total-clicks-count");
@@ -65,6 +73,94 @@
     totalClicksEl.textContent = String(totalClicks);
   }
 
+  function formatDateFr(isoString) {
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) return isoString;
+    return new Intl.DateTimeFormat("fr-FR", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    }).format(date);
+  }
+
+  function formatTimeFr(isoString) {
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) return "";
+    return new Intl.DateTimeFormat("fr-FR", {
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+  }
+
+  function renderHistoryEmpty() {
+    historySection.hidden = true;
+    historyTbody.textContent = "";
+    historyTableWrap.hidden = true;
+    historyEmpty.hidden = false;
+    if (passLastClick) passLastClick.textContent = "Redirection comptabilisée";
+  }
+
+  async function loadHistory(code) {
+    if (!code) {
+      renderHistoryEmpty();
+      return;
+    }
+    historySection.hidden = false;
+    historySubtitle.textContent = "/r/" + code;
+
+    try {
+      const response = await fetch("/api/links/" + encodeURIComponent(code) + "/history");
+      if (!response.ok) return;
+      const data = await response.json();
+      if (state.selectedCode !== code) return;
+
+      const recent = Array.isArray(data.recent) ? data.recent : [];
+      historyTbody.textContent = "";
+
+      if (recent.length === 0) {
+        historyEmpty.hidden = false;
+        historyTableWrap.hidden = true;
+        if (passLastClick) passLastClick.textContent = "Aucun clic pour le moment";
+        return;
+      }
+
+      historyEmpty.hidden = true;
+      historyTableWrap.hidden = false;
+      if (passLastClick) {
+        passLastClick.textContent = "";
+        passLastClick.appendChild(document.createTextNode("Dernier clic"));
+        passLastClick.appendChild(document.createElement("br"));
+        const dateSpan = document.createElement("span");
+        dateSpan.className = "pass-last-click-date";
+        dateSpan.textContent = formatDateFr(recent[0].clickedAt);
+        passLastClick.appendChild(dateSpan);
+      }
+
+      recent.forEach((item, index) => {
+        const tr = document.createElement("tr");
+
+        const tdNum = document.createElement("td");
+        tdNum.className = "cell-visit-num";
+        tdNum.textContent = "#" + String(index + 1);
+
+        const tdDate = document.createElement("td");
+        tdDate.className = "cell-visit-date";
+        tdDate.textContent = formatDateFr(item.clickedAt);
+
+        const tdTime = document.createElement("td");
+        tdTime.className = "cell-visit-time";
+        tdTime.textContent = formatTimeFr(item.clickedAt);
+
+        tr.appendChild(tdNum);
+        tr.appendChild(tdDate);
+        tr.appendChild(tdTime);
+        historyTbody.appendChild(tr);
+      });
+    } catch {
+      // Ignorer les erreurs réseau temporaires
+    }
+  }
+
   function renderActivePass(link) {
     if (!link) {
       state.selectedCode = null;
@@ -74,6 +170,7 @@
       passShortCode.textContent = "";
       passOriginalUrl.textContent = "";
       passClickCount.textContent = "0";
+      renderHistoryEmpty();
       return;
     }
 
@@ -88,6 +185,7 @@
     passQrImg.alt = "QR code pour /r/" + link.code;
     passOpenBtn.href = "/r/" + encodeURIComponent(link.code);
     passDownloadBtn.href = "/qr/" + encodeURIComponent(link.code) + "?download=1";
+    loadHistory(link.code);
   }
 
   function createTrashIcon() {
@@ -266,6 +364,7 @@
     clearError();
 
     const value = urlInput.value.trim();
+    const aliasValue = aliasInput ? aliasInput.value.trim() : "";
     if (!value) {
       showError("Veuillez saisir une URL longue.");
       return;
@@ -278,7 +377,7 @@
       const response = await fetch("/api/shorten", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: value }),
+        body: JSON.stringify({ url: value, alias: aliasValue }),
       });
       const data = await response.json();
       if (!response.ok) {
@@ -289,6 +388,7 @@
       const created = data.link;
       state.links = [created, ...state.links];
       urlInput.value = "";
+      if (aliasInput) aliasInput.value = "";
       updateSummaryCounts();
       renderTable();
       renderActivePass(created);
