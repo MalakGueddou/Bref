@@ -37,19 +37,33 @@
 
         <form id="shorten-form" class="url-bar-form" novalidate>
           <label for="url-input" class="sr-only">URL longue à raccourcir</label>
+          <label for="alias-input" class="sr-only">Alias personnalisé (optionnel)</label>
           <div class="url-bar">
             <input
               id="url-input"
               name="url"
               type="url"
-              placeholder="https://flask.palletsprojects.com/en/stable/"
+              placeholder="Collez votre URL longue…"
               autocomplete="off"
               required
             />
+            <span class="url-bar-divider" aria-hidden="true"></span>
+            <div class="alias-inline">
+              <span class="alias-prefix">/r/</span>
+              <input
+                id="alias-input"
+                name="alias"
+                type="text"
+                placeholder="alias (optionnel)"
+                maxlength="32"
+                autocomplete="off"
+              />
+            </div>
             <button type="submit" id="submit-btn" class="btn-emerald">
               Raccourcir
             </button>
           </div>
+
           <p id="form-error" class="form-error" role="alert" hidden></p>
         </form>
       </section>
@@ -100,7 +114,7 @@
             <div>
               <p class="pass-metric-label">Total des clics</p>
               <p id="pass-click-count" class="pass-metric-value">{{ first.clicks if first else 0 }}</p>
-              <p class="pass-metric-note">Redirection comptabilisée</p>
+              <p id="pass-last-click" class="pass-metric-note">Redirection comptabilisée</p>
             </div>
 
             <div class="qr-frame">
@@ -178,6 +192,31 @@
               </tr>
               {% endfor %}
             </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Historique simple des visites (date et heure, sans graphique) -->
+      <section id="history-section" class="ledger-section" aria-label="Historique des visites" {% if not links %}hidden{% endif %}>
+        <div class="ledger-head">
+          <h2 class="ledger-title">Historique des visites</h2>
+          <p id="history-subtitle" class="ledger-desc">Sélectionnez un lien dans l'index</p>
+        </div>
+
+        <div id="history-empty" class="table-empty">
+          Aucune visite enregistrée pour ce lien.
+        </div>
+
+        <div id="history-table-wrap" class="table-wrap" hidden>
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th class="col-visit-num">N°</th>
+                <th>Date</th>
+                <th class="col-num">Heure</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody"></tbody>
           </table>
         </div>
       </section>
