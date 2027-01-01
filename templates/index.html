@@ -7,134 +7,175 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=DM+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
   </head>
   <body>
-    <header class="masthead">
-      <div class="container masthead-inner">
-        <a href="{{ url_for('index') }}" class="brand">Bref</a>
-        <div class="masthead-stats">
-          <span><strong id="total-links-count">{{ links|length }}</strong> liens</span>
-          <span class="sep" aria-hidden="true">·</span>
-          <span><strong id="total-clicks-count">{{ total_clicks }}</strong> clics</span>
-        </div>
-      </div>
-    </header>
+    <!-- Scène d'ouverture Obsidienne, Émeraude & Or Champagne -->
+    <div class="obsidian-stage">
+      <header class="masthead">
+        <div class="container masthead-inner">
+          <a href="{{ url_for('index') }}" class="brand">Bref</a>
 
-    <main class="container page">
-      <!-- Hero éditorial centré et barre d'URL sculptée -->
-      <section class="hero">
-        <p class="kicker">Raccourcisseur d'URL et QR code</p>
-        <h1 class="headline">
-          L'art de raccourcir chaque lien en une <em>adresse courte</em>.
-        </h1>
-        <p class="subtitle">
-          Saisissez une URL longue pour générer un code unique, rediriger automatiquement vos visiteurs, compter les clics et obtenir son QR code.
-        </p>
+          <nav class="masthead-nav" aria-label="Navigation principale">
+            <a href="#index-liens">Index des liens</a>
+            <a href="#history-section">Historique</a>
+          </nav>
 
-        <form id="shorten-form" class="url-bar-form" novalidate>
-          <label for="url-input" class="sr-only">URL longue à raccourcir</label>
-          <label for="alias-input" class="sr-only">Alias personnalisé (optionnel)</label>
-          <div class="url-bar">
-            <input
-              id="url-input"
-              name="url"
-              type="url"
-              placeholder="Collez votre URL longue…"
-              autocomplete="off"
-              required
-            />
-            <span class="url-bar-divider" aria-hidden="true"></span>
-            <div class="alias-inline">
-              <span class="alias-prefix">/r/</span>
-              <input
-                id="alias-input"
-                name="alias"
-                type="text"
-                placeholder="alias (optionnel)"
-                maxlength="32"
-                autocomplete="off"
-              />
-            </div>
-            <button type="submit" id="submit-btn" class="btn-emerald">
-              Raccourcir
-            </button>
+          <div class="masthead-stats">
+            <span><strong id="total-links-count">{{ links|length }}</strong> liens</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span><strong id="total-clicks-count">{{ total_clicks }}</strong> clics</span>
           </div>
+        </div>
+      </header>
 
-          <p id="form-error" class="form-error" role="alert" hidden></p>
-        </form>
+      <!-- Hero clair éditorial + Long Billet d'Accès Velours Noir -->
+      <section class="container hero-ticket-wrap">
+        <div class="hero-intro">
+          <p class="kicker">Raccourcisseur d'URL et QR code</p>
+          <h1 class="headline">
+            L'art de raccourcir chaque lien en une <em>adresse courte</em>.
+          </h1>
+          <p class="subtitle">
+            Créez un lien court en un clic ou choisissez votre propre nom, suivez les visites en direct et téléchargez sa carte QR prête à partager.
+          </p>
+
+          <form id="shorten-form" class="url-bar-form" novalidate>
+            <label for="url-input" class="sr-only">URL longue à raccourcir</label>
+            <label for="alias-input" class="sr-only">Alias personnalisé (optionnel)</label>
+            <div class="url-bar">
+              <input
+                id="url-input"
+                name="url"
+                type="url"
+                placeholder="Collez votre URL longue…"
+                autocomplete="off"
+                required
+              />
+              <span class="url-bar-divider" aria-hidden="true"></span>
+              <div class="alias-inline">
+                <span class="alias-prefix">/r/</span>
+                <input
+                  id="alias-input"
+                  name="alias"
+                  type="text"
+                  placeholder="alias (optionnel)"
+                  maxlength="32"
+                  autocomplete="off"
+                />
+              </div>
+              <button type="submit" id="submit-btn" class="btn-emerald">
+                Raccourcir
+              </button>
+            </div>
+
+            <p id="form-error" class="form-error" role="alert" hidden></p>
+          </form>
+        </div>
+
+        <!-- Long Billet d'Accès horizontal Velours Noir & Or Champagne -->
+        <section class="pass-card" aria-label="Lien court actif et QR code">
+          <div class="pass-frame">
+            <div id="pass-empty" class="pass-empty" {% if links %}hidden{% endif %}>
+              <p class="pass-empty-title">En attente d'un premier lien</p>
+              <p class="pass-empty-text">
+                Générez un lien court ci-dessus pour révéler sa carte QR et son compteur de clics.
+              </p>
+            </div>
+
+            <div id="pass-content" class="pass-ticket-grid" {% if not links %}hidden{% endif %}>
+              {% set first = links[0] if links else none %}
+              <span class="ticket-notch ticket-notch-top" aria-hidden="true">
+                <span class="ticket-notch-circle"></span>
+              </span>
+              <span class="ticket-notch ticket-notch-bottom" aria-hidden="true">
+                <span class="ticket-notch-circle"></span>
+              </span>
+
+              <div class="pass-stub-left">
+                <div>
+                  <div class="pass-top">
+                    <span class="pass-kicker">Adresse raccourcie active</span>
+                    <span class="pass-proto">HTTP 302</span>
+                  </div>
+                  <p id="pass-short-code" class="pass-code">{{ '/r/' + first.code if first else '' }}</p>
+                  <p id="pass-original-url" class="pass-original">{{ first.originalUrl if first else '' }}</p>
+                </div>
+
+                <div class="pass-actions">
+                  <button type="button" id="pass-copy-btn" class="btn-ivory">Copier le lien</button>
+                  <a
+                    id="pass-open-btn"
+                    href="{{ url_for('redirect_short_url', code=first.code) if first else '#' }}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn-brass-outline"
+                  >
+                    Ouvrir
+                  </a>
+                  <a
+                    id="pass-download-btn"
+                    href="{{ url_for('generate_qr_code', code=first.code, download=1) if first else '#' }}"
+                    class="btn-brass-link"
+                  >
+                    Télécharger QR
+                  </a>
+                </div>
+              </div>
+
+              <div class="pass-stub-right">
+                <div>
+                  <p class="pass-metric-label">Total des clics</p>
+                  <p id="pass-click-count" class="pass-metric-value">{{ first.clicks if first else 0 }}</p>
+                  <p id="pass-last-click" class="pass-metric-note">Redirection comptabilisée</p>
+                </div>
+
+                <div class="qr-frame">
+                  <img
+                    id="pass-qr-img"
+                    {% if first %}src="{{ url_for('generate_qr_code', code=first.code) }}"{% endif %}
+                    alt="QR code du lien court"
+                    width="138"
+                    height="138"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       </section>
+    </div>
 
-      <!-- Billet d'accès plein format : Velours noir & or champagne -->
-      <section class="pass-card" aria-label="Lien court actif et QR code">
-        <div id="pass-empty" class="pass-empty" {% if links %}hidden{% endif %}>
-          <p class="pass-empty-title">En attente d'un premier lien</p>
-          <p class="pass-empty-text">
-            Générez un lien court ci-dessus pour révéler sa carte d'accès, son compteur de clics et son QR code.
+    <!-- Bandeau éditorial des chiffres clés -->
+    <section class="stats-strip" aria-label="Statistiques globales">
+      <div class="container stats-strip-inner">
+        <div class="stat-col">
+          <p class="stat-label">Liens enregistrés</p>
+          <p id="stat-links" class="stat-value">{{ links|length }}</p>
+        </div>
+        <div class="stat-col">
+          <p class="stat-label">Total des redirections</p>
+          <p id="stat-clicks" class="stat-value stat-value-emerald">{{ total_clicks }}</p>
+        </div>
+        <div class="stat-col stat-col-top">
+          <p class="stat-label">Lien le plus visité</p>
+          <p class="stat-top">
+            <span id="stat-top-code">{{ '/r/' + top_link.code if top_link else '—' }}</span>
+            <span id="stat-top-clicks" class="stat-top-sub">{% if top_link %}{{ top_link.clicks }} {{ 'clics' if top_link.clicks > 1 else 'clic' }}{% endif %}</span>
           </p>
         </div>
+      </div>
+    </section>
 
-        <div id="pass-content" class="pass-grid" {% if not links %}hidden{% endif %}>
-          {% set first = links[0] if links else none %}
-          <div class="pass-left">
-            <div>
-              <div class="pass-top">
-                <span class="pass-kicker">Adresse raccourcie active</span>
-                <span class="pass-proto">HTTP 302</span>
-              </div>
-              <p id="pass-short-code" class="pass-code">{{ '/r/' + first.code if first else '' }}</p>
-              <p id="pass-original-url" class="pass-original">{{ first.originalUrl if first else '' }}</p>
-            </div>
-
-            <div class="pass-actions">
-              <button type="button" id="pass-copy-btn" class="btn-ivory">Copier le lien</button>
-              <a
-                id="pass-open-btn"
-                href="{{ url_for('redirect_short_url', code=first.code) if first else '#' }}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="btn-brass-outline"
-              >
-                Ouvrir
-              </a>
-              <a
-                id="pass-download-btn"
-                href="{{ url_for('generate_qr_code', code=first.code, download=1) if first else '#' }}"
-                class="btn-brass-link"
-              >
-                Télécharger QR
-              </a>
-            </div>
-          </div>
-
-          <div class="pass-right">
-            <div>
-              <p class="pass-metric-label">Total des clics</p>
-              <p id="pass-click-count" class="pass-metric-value">{{ first.clicks if first else 0 }}</p>
-              <p id="pass-last-click" class="pass-metric-note">Redirection comptabilisée</p>
-            </div>
-
-            <div class="qr-frame">
-              <img
-                id="pass-qr-img"
-                {% if first %}src="{{ url_for('generate_qr_code', code=first.code) }}"{% endif %}
-                alt="QR code du lien court"
-                width="142"
-                height="142"
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Index éditorial sans bordure superflue -->
-      <section class="ledger-section">
-        <div class="ledger-head">
+    <!-- Espace de travail asymétrique 2 colonnes -->
+    <main class="container workspace">
+      <section id="index-liens" class="workspace-main">
+        <div class="ledger-head ledger-head-ink">
           <h2 class="ledger-title">Index des liens</h2>
-          <p class="ledger-desc">Statistiques mises à jour à chaque redirection automatique</p>
+          <p class="ledger-desc">Cliquez sur une ligne pour consulter son QR code et ses visites</p>
         </div>
 
         <div id="table-empty" class="table-empty" {% if links %}hidden{% endif %}>
@@ -163,6 +204,7 @@
                   >
                     /r/{{ link.code }}
                   </a>
+                  <p class="cell-url-mobile">{{ link.originalUrl | replace('https://', '') | replace('http://', '') }}</p>
                 </td>
                 <td class="cell-url" title="{{ link.originalUrl }}">{{ link.originalUrl }}</td>
                 <td class="cell-num">{{ link.clicks }}</td>
@@ -196,14 +238,14 @@
         </div>
       </section>
 
-      <!-- Historique simple des visites (date et heure, sans graphique) -->
-      <section id="history-section" class="ledger-section" aria-label="Historique des visites" {% if not links %}hidden{% endif %}>
-        <div class="ledger-head">
-          <h2 class="ledger-title">Historique des visites</h2>
-          <p id="history-subtitle" class="ledger-desc">Sélectionnez un lien dans l'index</p>
+      <!-- Colonne de droite : Historique chronologique simple -->
+      <aside id="history-section" class="workspace-side" aria-label="Historique des visites" {% if not links %}hidden{% endif %}>
+        <div class="ledger-head ledger-head-brass">
+          <h2 class="ledger-title">Historique</h2>
+          <p id="history-subtitle" class="history-code">Sélectionnez un lien</p>
         </div>
 
-        <div id="history-empty" class="table-empty">
+        <div id="history-empty" class="history-empty">
           Aucune visite enregistrée pour ce lien.
         </div>
 
@@ -213,13 +255,13 @@
               <tr>
                 <th class="col-visit-num">N°</th>
                 <th>Date</th>
-                <th class="col-num">Heure</th>
+                <th class="col-visit-time-head">Heure</th>
               </tr>
             </thead>
             <tbody id="history-tbody"></tbody>
           </table>
         </div>
-      </section>
+      </aside>
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
