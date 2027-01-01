@@ -197,7 +197,10 @@ def index():
         ).fetchall()
     links = [serialize_row(row) for row in rows]
     total_clicks = sum(int(link["clicks"]) for link in links)
-    return render_template("index.html", links=links, total_clicks=total_clicks)
+    top_link = max(links, key=lambda item: int(item["clicks"])) if links else None
+    return render_template(
+        "index.html", links=links, total_clicks=total_clicks, top_link=top_link
+    )
 
 
 @app.route("/api/links", methods=["GET"])
@@ -369,16 +372,15 @@ def build_qr_card_image(
     original_url: str,
     code_is_custom: bool = False,
 ) -> Image.Image:
-    """Compose une carte PNG élégante 'Billet d'Accès' autour du QR code."""
+    """Compose un certificat PNG obsidienne, émeraude & or champagne autour du QR code."""
     width, height = 900, 1240
     ivory = "#FAF8F4"
-    velvet = "#0E0D0C"
-    velvet_border = "#2B2620"
+    obsidian = "#0C0B0A"
     brass = "#D6BE93"
-    brass_line = "#4D4334"
-    brass_frame = "#8B7654"
-    stone = "#B4ACA0"
-    muted = "#9C9488"
+    brass_soft = "#6A5E4B"
+    emerald = "#3E4D2D"
+    stone = "#BFB6A6"
+    muted = "#9B9283"
 
     serif_fonts = [
         "C:/Windows/Fonts/georgiab.ttf",
@@ -403,7 +405,7 @@ def build_qr_card_image(
         "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     ]
 
-    font_brand = _load_font(serif_fonts, 60)
+    font_brand = _load_font(serif_fonts, 62)
     font_proto = _load_font(mono_fonts, 18)
     font_label = _load_font(sans_fonts, 19)
     font_code = _load_font(mono_fonts, 48)
@@ -412,43 +414,52 @@ def build_qr_card_image(
 
     canvas = Image.new("RGB", (width, height), ivory)
     draw = ImageDraw.Draw(canvas)
+    cx = width // 2
 
-    # Carte principale velours noir + cadre intérieur fin en or champagne
-    card_box = [48, 48, width - 48, height - 48]
-    draw.rounded_rectangle(card_box, radius=36, fill=velvet, outline=velvet_border, width=2)
-    draw.rounded_rectangle([72, 72, width - 72, height - 72], radius=24, outline=brass_line, width=2)
+    # Carte obsidienne avec double filet or champagne et accent émeraude
+    draw.rectangle([46, 46, width - 46, height - 46], fill=obsidian, outline=brass, width=2)
+    draw.rectangle([72, 72, width - 72, height - 72], outline=brass_soft, width=2)
+
+    arm = 30
+    for x, y, dx, dy in [
+        (72, 72, 1, 1),
+        (width - 72, 72, -1, 1),
+        (72, height - 72, 1, -1),
+        (width - 72, height - 72, -1, -1),
+    ]:
+        draw.line([(x, y), (x + dx * arm, y)], fill=brass, width=3)
+        draw.line([(x, y), (x, y + dy * arm)], fill=brass, width=3)
+
+    draw.rectangle([cx - 46, 70, cx + 46, 75], fill=emerald)
 
     # En-tête éditorial : marque "Bref" et mention HTTP 302
-    draw.text((118, 108), "Bref", font=font_brand, fill=ivory)
+    draw.text((118, 110), "Bref", font=font_brand, fill=ivory)
     proto_text = "HTTP 302"
     proto_w = draw.textlength(proto_text, font=font_proto)
-    draw.text((width - 118 - proto_w, 134), proto_text, font=font_proto, fill=brass)
+    draw.text((width - 118 - proto_w, 136), proto_text, font=font_proto, fill=brass)
 
     # Ligne de séparation fine avec losange champagne centré
-    div_y = 204
-    cx = width // 2
-    draw.line([(118, div_y), (cx - 22, div_y)], fill=brass_line, width=2)
-    draw.line([(cx + 22, div_y), (width - 118, div_y)], fill=brass_line, width=2)
+    div_y = 208
+    draw.line([(118, div_y), (cx - 24, div_y)], fill=brass_soft, width=2)
+    draw.line([(cx + 24, div_y), (width - 118, div_y)], fill=brass_soft, width=2)
     draw.polygon([(cx, div_y - 8), (cx + 8, div_y), (cx, div_y + 8), (cx - 8, div_y)], fill=brass)
 
     # Sous-titre au-dessus du QR code
     eyebrow = "Carte d'accès  ·  QR code"
     eyebrow_w = draw.textlength(eyebrow, font=font_label)
-    draw.text((cx - eyebrow_w / 2, 244), eyebrow, font=font_label, fill=stone)
+    draw.text((cx - eyebrow_w / 2, 246), eyebrow, font=font_label, fill=stone)
 
-    # Cadre blanc du QR code centré avec fine bordure champagne
-    plate_size = 520
+    # Plaque blanche du QR code encadrée d'un filet champagne
+    plate_size = 516
     plate_x = (width - plate_size) // 2
-    plate_y = 294
-    draw.rounded_rectangle(
-        [plate_x - 3, plate_y - 3, plate_x + plate_size + 3, plate_y + plate_size + 3],
-        radius=30,
-        outline=brass_frame,
+    plate_y = 300
+    draw.rectangle(
+        [plate_x - 9, plate_y - 9, plate_x + plate_size + 9, plate_y + plate_size + 9],
+        outline=brass,
         width=2,
     )
-    draw.rounded_rectangle(
+    draw.rectangle(
         [plate_x, plate_y, plate_x + plate_size, plate_y + plate_size],
-        radius=27,
         fill="#FFFFFF",
     )
 
@@ -458,24 +469,13 @@ def build_qr_card_image(
     qr_pos = (plate_x + (plate_size - qr_target_size) // 2, plate_y + (plate_size - qr_target_size) // 2)
     canvas.paste(qr_resized, qr_pos)
 
-    # Perforation en pointillés + encoches latérales façon billet
-    perf_y = 876
-    for x in range(118, width - 118, 22):
-        draw.line([(x, perf_y), (min(x + 11, width - 118), perf_y)], fill=brass_line, width=2)
-    notch_r = 16
-    draw.ellipse([48 - notch_r, perf_y - notch_r, 48 + notch_r, perf_y + notch_r], fill=ivory)
-    draw.ellipse(
-        [width - 48 - notch_r, perf_y - notch_r, width - 48 + notch_r, perf_y + notch_r],
-        fill=ivory,
-    )
+    # Fine séparation inférieure
+    draw.line([(180, 884), (width - 180, 884)], fill=brass_soft, width=2)
 
     # Bloc inférieur : nom du site (ou alias choisi), code court, destination et consigne
     site_name = extract_site_name(original_url)
     is_custom_alias = code_is_custom
-    if is_custom_alias:
-        addr_label = code
-    else:
-        addr_label = site_name or "Adresse raccourcie"
+    addr_label = code if is_custom_alias else (site_name or "Adresse raccourcie")
     addr_label = _truncate_text(draw, addr_label, font_label, 640)
     addr_w = draw.textlength(addr_label, font=font_label)
     draw.text((cx - addr_w / 2, 926), addr_label, font=font_label, fill=brass)
@@ -518,7 +518,7 @@ def generate_qr_code(code: str):
     )
     qr.add_data(short_url)
     qr.make(fit=True)
-    qr_img = qr.make_image(fill_color="#0E0D0C", back_color="#FFFFFF").get_image()
+    qr_img = qr.make_image(fill_color="#0C0B0A", back_color="#FFFFFF").get_image()
 
     download = request.args.get("download") == "1"
     if download:
