@@ -29,6 +29,10 @@
 
   const totalLinksEl = document.getElementById("total-links-count");
   const totalClicksEl = document.getElementById("total-clicks-count");
+  const statLinksEl = document.getElementById("stat-links");
+  const statClicksEl = document.getElementById("stat-clicks");
+  const statTopCodeEl = document.getElementById("stat-top-code");
+  const statTopClicksEl = document.getElementById("stat-top-clicks");
   const tableEmpty = document.getElementById("table-empty");
   const tableWrap = document.querySelector(".table-wrap");
   const tbody = document.getElementById("links-tbody");
@@ -71,6 +75,21 @@
     const totalClicks = state.links.reduce((sum, item) => sum + Number(item.clicks || 0), 0);
     totalLinksEl.textContent = String(totalLinks);
     totalClicksEl.textContent = String(totalClicks);
+    if (statLinksEl) statLinksEl.textContent = String(totalLinks);
+    if (statClicksEl) statClicksEl.textContent = String(totalClicks);
+    if (statTopCodeEl && statTopClicksEl) {
+      if (state.links.length === 0) {
+        statTopCodeEl.textContent = "—";
+        statTopClicksEl.textContent = "";
+      } else {
+        const top = [...state.links].sort(
+          (a, b) => Number(b.clicks || 0) - Number(a.clicks || 0)
+        )[0];
+        statTopCodeEl.textContent = "/r/" + top.code;
+        statTopClicksEl.textContent =
+          String(top.clicks) + (Number(top.clicks) > 1 ? " clics" : " clic");
+      }
+    }
   }
 
   function formatDateFr(isoString) {
@@ -291,6 +310,10 @@
         window.setTimeout(refreshLinks, 600);
       });
       tdCode.appendChild(anchor);
+      const mobileUrl = document.createElement("p");
+      mobileUrl.className = "cell-url-mobile";
+      mobileUrl.textContent = link.originalUrl.replace(/^https?:\/\//, "");
+      tdCode.appendChild(mobileUrl);
 
       const tdUrl = document.createElement("td");
       tdUrl.className = "cell-url";
